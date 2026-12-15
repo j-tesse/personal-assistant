@@ -51,9 +51,20 @@ private func calendarEvent(_ e: EKEvent) -> CalendarEvent? {
         isRecurring: e.hasRecurrenceRules || e.isDetached,
         occurrenceDate: e.occurrenceDate, title: e.title, start: start, end: end, isAllDay: e.isAllDay,
         isCancelled: e.status == .canceled,
+        availability: availability(e.availability),
         // Organizer has no attendee response of their own.
         selfStatus: organizer?.isCurrentUser == true ? nil : me,
         organizer: organizer.flatMap(participantPerson), attendees: attendees)
+}
+
+private func availability(_ a: EKEventAvailability) -> EventAvailability {
+    switch a {
+    case .busy: .busy
+    case .free: .free
+    case .tentative: .tentative
+    case .unavailable: .unavailable
+    default: .unknown
+    }
 }
 
 private func participantInfo(_ p: EKParticipant) -> ParticipantInfo {

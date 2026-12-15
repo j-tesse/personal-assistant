@@ -6,6 +6,11 @@ public enum ParticipationStatus: String, Codable, Equatable, Sendable {
     case accepted, declined, tentative, pending, unknown
 }
 
+/// EKEvent.availability ("Show as"). Exchange "Out of Office" = `unavailable` (not verified live).
+public enum EventAvailability: String, Equatable, Sendable {
+    case busy, free, tentative, unavailable, unknown
+}
+
 public struct CalendarEvent: Equatable, Sendable {
     public var calendarName: String
     /// Account/source title (EKSource.title), e.g. "Exchange" or "you@corp.com": disambiguates same-named calendars.
@@ -20,6 +25,7 @@ public struct CalendarEvent: Equatable, Sendable {
     public var end: Date
     public var isAllDay: Bool
     public var isCancelled: Bool
+    public var availability: EventAvailability
     /// The user's own response; nil = user is organizer / not an invite.
     public var selfStatus: ParticipationStatus?
     public var organizer: Person?
@@ -28,7 +34,7 @@ public struct CalendarEvent: Equatable, Sendable {
     public init(
         calendarName: String, calendarSource: String? = nil, externalId: String, isRecurring: Bool = false,
         occurrenceDate: Date? = nil, title: String?, start: Date, end: Date, isAllDay: Bool = false, isCancelled: Bool = false,
-        selfStatus: ParticipationStatus? = nil, organizer: Person? = nil, attendees: [Person] = []
+        availability: EventAvailability = .unknown, selfStatus: ParticipationStatus? = nil, organizer: Person? = nil, attendees: [Person] = []
     ) {
         self.calendarName = calendarName
         self.calendarSource = calendarSource
@@ -40,6 +46,7 @@ public struct CalendarEvent: Equatable, Sendable {
         self.end = end
         self.isAllDay = isAllDay
         self.isCancelled = isCancelled
+        self.availability = availability
         self.selfStatus = selfStatus
         self.organizer = organizer
         self.attendees = attendees
@@ -59,10 +66,11 @@ public func isWorkCalendar(name: String, source: String?, workCalendars: [String
     return workCalendars.contains { w in norm(w) == n || norm(w) == full }
 }
 
-/// Events that can drive/label a recording: work calendar, timed, not cancelled, not declined.
+/// Events that can drive/label a recording: work calendar, timed, not cancelled, not declined, not out-of-office
+/// (a timed OOO block + browser open recorded a whole day, 2026-12-15).
 public func eligibleEvents(_ events: [CalendarEvent], workCalendars: [String]) -> [CalendarEvent] {
     events.filter {
-        !$0.isAllDay && !$0.isCancelled && $0.selfStatus != .declined && $0.end > $0.start
+        !$0.isAllDay && !$0.isCancelled && $0.selfStatus != .declined && $0.availability != .unavailable && $0.end > $0.start
             && isWorkCalendar(name: $0.calendarName, source: $0.calendarSource, workCalendars: workCalendars)
     }
 }
