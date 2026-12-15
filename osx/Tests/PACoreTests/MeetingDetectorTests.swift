@@ -70,7 +70,9 @@ private func stops(_ a: [(Double, RecorderAction)]) -> [(Double, String?, StopRe
         var personal = event("personal", 0, 30)
         personal.calendarSource = "iCloud"
         let zero = event("zero", 0, 0)
-        let got = eligibleEvents([event("ok", 0, 30), declined, tentative, allDay, cancelled, personal, zero], workCalendars: ["Exchange/Calendar"])
+        var ooo = event("ooo", 0, 480)
+        ooo.availability = .unavailable
+        let got = eligibleEvents([event("ok", 0, 30), declined, tentative, allDay, cancelled, personal, zero, ooo], workCalendars: ["Exchange/Calendar"])
         #expect(got.map(\.externalId) == ["ok", "tentative"])
     }
 
@@ -125,6 +127,22 @@ private func stops(_ a: [(Double, RecorderAction)]) -> [(Double, String?, StopRe
         #expect(sim.run(-10, 130, app: true).isEmpty)
         // …but a call during it is recorded and labelled with it.
         #expect(starts(sim.run(30, 31, mic: true)).map(\.1) == ["focus"])
+    }
+
+    @Test func appAloneSkipsFreeAndLongEvents() {
+        // FYI reminder ("Show as: Free") / day-long block with invitees + browser open all day: no recording…
+        var fyi = event("fyi", 0, 30)
+        fyi.availability = .free
+        var sim = Sim(events: [fyi, event("day", 0, 480)])
+        #expect(sim.run(-10, 490, app: true).isEmpty)
+        // …a 3 h workshop still starts on the app; a call during the long one is still recorded + labelled.
+        var threeHours = Sim(events: [event("3h", 0, 180)])
+        #expect(starts(threeHours.run(-5, -4, app: true)).map(\.1) == ["3h"])
+        #expect(starts(sim.run(60, 61, mic: true)).map(\.1) == ["day"])
+        // Meeting inside the long block ends, app still open → no hand-over to the block.
+        var inside = Sim(events: [event("day", 0, 480), event("A", 60, 90)])
+        let a = inside.run(55, 200, app: true)
+        #expect(starts(a).map(\.1) == ["A"] && stops(a).map(\.1) == ["A"])
     }
 
     @Test func adHocCallStopsAfterGrace() {

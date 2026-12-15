@@ -13,6 +13,8 @@ public struct DetectionTiming: Equatable, Sendable {
     public var minActive: TimeInterval = 60
     /// Spoken note older than this → stopped + request cleared (forgotten `pa note stop`, stale file after a reboot).
     public var noteMaxDuration: TimeInterval = 2 * 60 * 60
+    /// Longer events never start a recording on the app alone (OOO/offsite/"WFH" blocks); the mic still does.
+    public var appStartMaxDuration: TimeInterval = 3 * 60 * 60
 
     public init() {}
 }
@@ -162,8 +164,12 @@ public func detectStep(_ state: DetectorState, _ i: DetectorInput, timing t: Det
     // Paused: nothing below may start/keep a meeting (also not the call that just ended a note).
     if i.paused { return (s, actions) }
 
-    // App-only starts need a real meeting (someone invited) not already recorded: "Focus time" + Zoom open all day ≠ a call.
-    let appStartable = i.events.filter { !$0.attendees.isEmpty && s.finished[$0.eventId] == nil }
+    // App-only starts need a real meeting (someone invited, not free, ≤ 3 h) not already recorded: "Focus time" / FYI
+    // reminders / day-long blocks + browser open all day ≠ a call.
+    let appStartable = i.events.filter {
+        !$0.attendees.isEmpty && s.finished[$0.eventId] == nil && $0.availability != .free
+            && $0.end.timeIntervalSince($0.start) <= t.appStartMaxDuration
+    }
 
     guard var cur = s.session else {
         if i.micInUse {
@@ -184,7 +190,8 @@ public func detectStep(_ state: DetectorState, _ i: DetectorInput, timing t: Det
     if let e = cur.event, now >= e.end,
        let next = latestStart(i.events.filter { inCore($0) && $0.eventId != e.eventId }) {
         finish(cur, .nextMeeting)
-        if i.micInUse || i.meetingAppRunning { begin(next) }
+        // App alone: same rules as an app-only start (else a short meeting hands over to a day-long block).
+        if i.micInUse || (i.meetingAppRunning && appStartable.contains { $0.eventId == next.eventId }) { begin(next) }
         return (s, actions)
     }
 
