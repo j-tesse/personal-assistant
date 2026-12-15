@@ -35,6 +35,20 @@ private func seg(_ start: Double, _ end: Double, _ speaker: String?, _ text: Str
     }
 }
 
+@Suite struct FillSpeakerGapsTests {
+    let words = [w("a", 0, 0.5), w("um", 0.7, 0.9), w("so", 1.0, 1.2), w("b", 1.4, 2)]
+
+    @Test func fillsRunBetweenSameSpeaker() {
+        #expect(fillSpeakerGaps(words, speakers: ["S1", nil, nil, "S1"], maxGap: 1.5) == ["S1", "S1", "S1", "S1"])
+    }
+
+    @Test func keepsNilBetweenDifferentSpeakersOrAcrossPause() {
+        #expect(fillSpeakerGaps(words, speakers: ["S1", nil, nil, "S2"], maxGap: 1.5) == ["S1", nil, nil, "S2"])
+        #expect(fillSpeakerGaps(words, speakers: ["S1", nil, nil, "S1"], maxGap: 0.15) == ["S1", nil, nil, "S1"])
+        #expect(fillSpeakerGaps(words, speakers: [nil, nil, nil, "S1"], maxGap: 1.5) == [nil, nil, nil, "S1"])
+    }
+}
+
 @Suite struct RelabelTests {
     @Test func firstAppearanceOrder() {
         #expect(relabelSpeakers(["S3", nil, "S1", "S3", "S2"]) == ["Speaker 1", nil, "Speaker 2", "Speaker 1", "Speaker 3"])
