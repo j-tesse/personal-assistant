@@ -73,6 +73,27 @@ public func assignSpeakers(_ words: [TimedWord], turns: [SpeakerTurn], snap: Dou
     }
 }
 
+/// Unassigned run between two words of the same speaker, no pause > `maxGap` anywhere in it → that speaker.
+/// Diarizer turns are tighter than ASR words (short fillers, utterance edges fall outside). Runs between
+/// different speakers stay nil: a wrong name is worse than unknown.
+public func fillSpeakerGaps(_ words: [TimedWord], speakers: [String?], maxGap: Double) -> [String?] {
+    precondition(words.count == speakers.count, "one speaker slot per word")
+    var out = speakers
+    var i = 0
+    while i < out.count {
+        guard out[i] == nil else { i += 1; continue }
+        var j = i
+        while j < out.count, out[j] == nil { j += 1 }
+        // Run = i..<j; neighbours i-1 and j.
+        if i > 0, j < out.count, let s = out[i - 1], out[j] == s,
+           (i...j).allSatisfy({ words[$0].start - words[$0 - 1].end <= maxGap }) {
+            for k in i..<j { out[k] = s }
+        }
+        i = j
+    }
+    return out
+}
+
 /// Engine ids → "Speaker 1", "Speaker 2", … by first appearance: stable per transcript, never mistaken for a
 /// real name (naming happens later, server/web side).
 public func relabelSpeakers(_ speakers: [String?]) -> [String?] {
@@ -181,7 +202,8 @@ public func transcribeRecording(
         if let diarizer, !words.isEmpty {
             do {
                 let d = try await diarizer.diarize(system)
-                let engineIds = assignSpeakers(words, turns: d.turns)
+                let engineIds = fillSpeakerGaps(
+                    words, speakers: assignSpeakers(words, turns: d.turns), maxGap: rules.maxGap)
                 let labels = speakerLabelMap(engineIds)
                 speakers = engineIds.map { $0.flatMap { labels[$0] } }
                 speakerEmbeddings = labelEmbeddings(d.embeddings, labels: labels)
